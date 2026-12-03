@@ -54,15 +54,14 @@ type UpdateDayData struct {
 
 // TelegramReport — результат рассылки сводки.
 type TelegramReport struct {
-	Sent    int
-	Failed  int
-	Skipped int
+	Sent    int `json:"sent"`
+	Failed  int `json:"failed"`
+	Skipped int `json:"skipped"`
 }
 
-// Deliverer — side-effect публикации сводки в Telegram (реализация — в
-// следующем промпте, сейчас no-op на HTTP-уровне).
+// Deliverer публикует дневные и недельные сводки в Telegram.
 type Deliverer interface {
-	DeliverDay(ctx context.Context, userID, dayID int64, view DayView) error
+	DeliverDay(ctx context.Context, userID, dayID int64, view DayView) (TelegramReport, error)
 	DeliverWeek(ctx context.Context, userID, dayID int64, text string, chartPNG *string) (TelegramReport, error)
 }
 
@@ -178,7 +177,11 @@ func (s *Service) GetDay(ctx context.Context, user model.AuthUser, dateStr strin
 
 // SetCategoryStatus включает/выключает сферу в день.
 func (s *Service) SetCategoryStatus(ctx context.Context, user model.AuthUser, dateStr, key string, done bool) (DayView, error) {
-	dayID, err := s.GetOrCreateDayID(ctx, user.ID, dateStr)
+	date, err := s.RequireToday(user, dateStr)
+	if err != nil {
+		return DayView{}, err
+	}
+	day, err := s.getOrCreateDay(ctx, user.ID, date)
 	if err != nil {
 		return DayView{}, err
 	}
@@ -189,7 +192,7 @@ func (s *Service) SetCategoryStatus(ctx context.Context, user model.AuthUser, da
 		}
 		return DayView{}, err
 	}
-	if err := s.store.UpsertDayCategoryStatus(ctx, dayID, cat.ID, done); err != nil {
+	if err := s.store.UpsertDayCategoryStatus(ctx, day.ID, cat.ID, done); err != nil {
 		return DayView{}, err
 	}
 	return s.GetDay(ctx, user, dateStr)
@@ -197,11 +200,8 @@ func (s *Service) SetCategoryStatus(ctx context.Context, user model.AuthUser, da
 
 // UpdateDistraction — delta/reset по минутам отвлечения.
 func (s *Service) UpdateDistraction(ctx context.Context, user model.AuthUser, dateStr string, delta *int, reset bool) (DayView, error) {
-	date, err := dateutil.ParseDateParam(dateStr)
+	date, err := s.RequireToday(user, dateStr)
 	if err != nil {
-		if dateutil.IsInvalidDate(err) {
-			return DayView{}, apperr.BadRequest(err.Error())
-		}
 		return DayView{}, err
 	}
 	day, err := s.getOrCreateDay(ctx, user.ID, date)
@@ -229,11 +229,8 @@ func (s *Service) UpdateDistraction(ctx context.Context, user model.AuthUser, da
 
 // UpdatePomodoros — delta/reset по помидорам.
 func (s *Service) UpdatePomodoros(ctx context.Context, user model.AuthUser, dateStr string, delta *int, reset bool) (DayView, error) {
-	date, err := dateutil.ParseDateParam(dateStr)
+	date, err := s.RequireToday(user, dateStr)
 	if err != nil {
-		if dateutil.IsInvalidDate(err) {
-			return DayView{}, apperr.BadRequest(err.Error())
-		}
 		return DayView{}, err
 	}
 	day, err := s.getOrCreateDay(ctx, user.ID, date)
@@ -261,11 +258,8 @@ func (s *Service) UpdatePomodoros(ctx context.Context, user model.AuthUser, date
 
 // SetPomodoros — абсолютная запись числа помидоров.
 func (s *Service) SetPomodoros(ctx context.Context, user model.AuthUser, dateStr string, count int) (DayView, error) {
-	date, err := dateutil.ParseDateParam(dateStr)
+	date, err := s.RequireToday(user, dateStr)
 	if err != nil {
-		if dateutil.IsInvalidDate(err) {
-			return DayView{}, apperr.BadRequest(err.Error())
-		}
 		return DayView{}, err
 	}
 	if _, err := s.getOrCreateDay(ctx, user.ID, date); err != nil {
@@ -282,11 +276,8 @@ func (s *Service) SetPomodoros(ctx context.Context, user model.AuthUser, dateStr
 
 // UpdateDay обновляет вечернюю отметку/оценку/комментарий.
 func (s *Service) UpdateDay(ctx context.Context, user model.AuthUser, dateStr string, data UpdateDayData) (DayView, error) {
-	date, err := dateutil.ParseDateParam(dateStr)
+	date, err := s.RequireToday(user, dateStr)
 	if err != nil {
-		if dateutil.IsInvalidDate(err) {
-			return DayView{}, apperr.BadRequest(err.Error())
-		}
 		return DayView{}, err
 	}
 	day, err := s.getOrCreateDay(ctx, user.ID, date)
@@ -305,7 +296,7 @@ func (s *Service) UpdateDay(ctx context.Context, user model.AuthUser, dateStr st
 		return DayView{}, err
 	}
 	if data.EveningClosed != nil && *data.EveningClosed {
-		if err := s.deliverer.DeliverDay(ctx, user.ID, day.ID, view); err != nil {
+		if _, err := s.deliverer.DeliverDay(ctx, user.ID, day.ID, view); err != nil {
 			return DayView{}, err
 		}
 	}
@@ -314,12 +305,12 @@ func (s *Service) UpdateDay(ctx context.Context, user model.AuthUser, dateStr st
 
 // PostWeeklySummary публикует недельную сводку за воскресную дату.
 func (s *Service) PostWeeklySummary(ctx context.Context, user model.AuthUser, dateStr string, chartPNG *string) (PostWeeklyResult, error) {
-	date, err := dateutil.ParseDateParam(dateStr)
+	date, err := s.RequireToday(user, dateStr)
 	if err != nil {
-		if dateutil.IsInvalidDate(err) {
-			return PostWeeklyResult{}, apperr.BadRequest(err.Error())
-		}
 		return PostWeeklyResult{}, err
+	}
+	if date.Weekday() != time.Sunday {
+		return PostWeeklyResult{}, apperr.BadRequest("Недельная сводка публикуется только за воскресенье")
 	}
 	day, err := s.store.FindDay(ctx, user.ID, date)
 	if err != nil {

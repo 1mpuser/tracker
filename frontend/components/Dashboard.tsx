@@ -31,6 +31,7 @@ import SettingsModal from './SettingsModal';
 import DayDetailModal from './DayDetailModal';
 import GtdScreen from './GtdScreen';
 import RoutinesScreen from './RoutinesScreen';
+import WeekBackfillScreen from './WeekBackfillScreen';
 import styles from './Dashboard.module.css';
 
 const HISTORY_LIMIT = 84;
@@ -39,12 +40,14 @@ const TABS = [
   { key: 'home', label: 'Главный' },
   { key: 'gtd', label: 'GTD' },
   { key: 'routines', label: 'Рутины' },
+  { key: 'backfill', label: 'Пропуски недели' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
 
 export default function Dashboard() {
   const [date, setDate] = useState(() => todayLocal());
+  const [timezone, setTimezone] = useState<string | null>(null);
   const [day, setDay] = useState<DayView | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -60,21 +63,36 @@ export default function Dashboard() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const { sendIfSunday, chartNode } = useWeeklySummary();
 
+  const refreshAccount = useCallback(async () => {
+    const { user } = await getMe();
+    setDate(todayLocal(user.timezone));
+    setTimezone(user.timezone);
+    setEmail(user.email);
+    setIsAdmin(user.isAdmin);
+  }, []);
+
+  useEffect(() => {
+    refreshAccount().catch((e) => {
+      setError(e instanceof Error ? e.message : String(e));
+      setLoading(false);
+    });
+  }, [refreshAccount]);
+
   const loadCore = useCallback(async () => {
-    const [d, h, s, me] = await Promise.all([getDay(date), getHistory(HISTORY_LIMIT, date), getSettings(), getMe()]);
+    const [d, h, s] = await Promise.all([getDay(date), getHistory(HISTORY_LIMIT, date), getSettings()]);
     setDay(d);
     setHistory(h);
     setSettings(s);
-    setEmail(me.user.email);
-    setIsAdmin(me.user.isAdmin);
   }, [date]);
 
   useEffect(() => {
+    if (!timezone) return;
     setLoading(true);
+    setError(null);
     loadCore()
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
-  }, [loadCore]);
+  }, [loadCore, timezone]);
 
   useEffect(() => {
     // Ошибка синка Session привязана к дате, на которой она произошла —
@@ -84,7 +102,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     function checkDateRollover() {
-      const current = todayLocal();
+      const current = todayLocal(timezone ?? undefined);
       if (current !== date) setDate(current);
     }
     const interval = setInterval(checkDateRollover, 60 * 1000);
@@ -93,7 +111,7 @@ export default function Dashboard() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', checkDateRollover);
     };
-  }, [date]);
+  }, [date, timezone]);
 
   useEffect(() => {
     if (!settings?.notificationsEnabled) return;
@@ -111,7 +129,7 @@ export default function Dashboard() {
         new Notification(`Помидорки за день: ${day.pomodoros}/${POMODORO_MIN} — добей минимум`);
       }
       if (isWeeklyReviewWindow(now)) {
-        const key = todayLocal();
+        const key = date;
         if (localStorage.getItem('weeklyReviewNotified') !== key) {
           new Notification(
             'Воскресенье — время для Weekly Review: разбери Корзину, пройдись по Бэклогу недели и Проектам',
@@ -124,7 +142,7 @@ export default function Dashboard() {
     check();
     const interval = setInterval(check, 10 * 60 * 1000);
     return () => clearInterval(interval);
-  }, [settings?.notificationsEnabled, day]);
+  }, [settings?.notificationsEnabled, day, date]);
 
   async function refreshDay() {
     setDay(await getDay(date));
@@ -256,6 +274,7 @@ export default function Dashboard() {
             <button
               key={t.key}
               type="button"
+              aria-pressed={activeTab === t.key}
               className={`${styles.tab} ${activeTab === t.key ? styles.tabActive : ''}`}
               onClick={() => setActiveTab(t.key)}
             >
@@ -320,9 +339,18 @@ export default function Dashboard() {
 
       {activeTab === 'gtd' && <GtdScreen />}
       {activeTab === 'routines' && <RoutinesScreen />}
+      {activeTab === 'backfill' && (
+        <WeekBackfillScreen
+          key={date}
+          onDataChanged={() => { void refreshHistory().catch(console.error); }}
+        />
+      )}
       {settingsOpen && (
         <SettingsModal
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            void refreshAccount().catch(console.error);
+          }}
           onCategoriesChanged={refreshDay}
           onSettingsChanged={setSettings}
         />
@@ -332,7 +360,6 @@ export default function Dashboard() {
           date={selectedDate}
           distractionLabel={settings.distractionLabel}
           onClose={() => setSelectedDate(null)}
-          onDataChanged={refreshHistory}
         />
       )}
       {chartNode}

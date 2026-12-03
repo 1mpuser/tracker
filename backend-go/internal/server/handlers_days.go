@@ -96,6 +96,10 @@ func (s *Server) handleDaysSyncSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	date := chi.URLParam(r, "date")
+	if _, err := s.days.RequireToday(u, date); err != nil {
+		writeError(w, err)
+		return
+	}
 	if !s.sessionSync.IsEnabledFor(r.Context(), u) {
 		writeError(w, apperr.Conflict("Синхронизация с календарём Session не настроена"))
 		return
@@ -118,6 +122,54 @@ func (s *Server) handleDaysSyncSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (s *Server) handleDaysBackfillList(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	week, err := s.days.ListBackfill(r.Context(), u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		days.BackfillWeek
+		TelegramConfigured bool `json:"telegramConfigured"`
+	}{week, s.telegramDelivery.IsConfigured(r.Context(), u.ID, "day")})
+}
+
+func (s *Server) handleDaysBackfillClose(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Pomodoros  *int     `json:"pomodoros"`
+		Categories []string `json:"categories"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := s.days.CloseBackfill(r.Context(), u, chi.URLParam(r, "date"), req.Pomodoros, req.Categories); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDaysBackfillReport(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	report, err := s.days.PostBackfillReport(r.Context(), u, chi.URLParam(r, "date"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 // POST /days/:date/weekly-summary
 func (s *Server) handleDaysWeeklySummary(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.currentUser(w, r)
@@ -134,7 +186,7 @@ func (s *Server) handleDaysWeeklySummary(w http.ResponseWriter, r *http.Request)
 		writeError(w, apperr.BadRequest("Недельная сводка публикуется только за воскресенье"))
 		return
 	}
-	if !s.weekDeliver.IsConfigured(r.Context(), u.ID, "week") {
+	if !s.telegramDelivery.IsConfigured(r.Context(), u.ID, "week") {
 		writeError(w, apperr.Conflict("Telegram не настроен: задайте токен бота и хотя бы один чат для недельной сводки в настройках"))
 		return
 	}

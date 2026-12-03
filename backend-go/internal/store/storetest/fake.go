@@ -45,6 +45,7 @@ type Fake struct {
 	// days
 	FindDayFn                        func(ctx context.Context, userID int64, date time.Time) (*model.Day, error)
 	CreateDayFn                      func(ctx context.Context, userID int64, date time.Time) (*model.Day, error)
+	CloseBackfillDayFn               func(ctx context.Context, userID int64, date time.Time, pomodoros *int, keys []string) error
 	UpdateDayFn                      func(ctx context.Context, userID int64, date time.Time, u store.DayUpdate) (*model.Day, error)
 	UpdateDayDistractionFn           func(ctx context.Context, userID int64, date time.Time, minutes int) error
 	UpdateDayPomodorosFn             func(ctx context.Context, userID int64, date time.Time, count int) error
@@ -277,6 +278,13 @@ func (f *Fake) CreateDay(ctx context.Context, userID int64, date time.Time) (*mo
 		return f.CreateDayFn(ctx, userID, date)
 	}
 	return nil, nil
+}
+
+func (f *Fake) CloseBackfillDay(ctx context.Context, userID int64, date time.Time, pomodoros *int, keys []string) error {
+	if f.CloseBackfillDayFn != nil {
+		return f.CloseBackfillDayFn(ctx, userID, date, pomodoros, keys)
+	}
+	return nil
 }
 
 func (f *Fake) UpdateDay(ctx context.Context, userID int64, date time.Time, u store.DayUpdate) (*model.Day, error) {

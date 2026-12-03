@@ -69,7 +69,7 @@ describe('sortGtdItems', () => {
   function it2(over: Partial<GtdItem>): GtdItem {
     return {
       id: over.id ?? 0, title: 't', notes: null, status: 'backlog', parentId: null,
-      scheduledDate: null, plannedDate: null, dueDate: null, priority: false,
+      scheduledDate: null, scheduledTime: null, plannedDate: null, dueDate: null, priority: false,
       waitingFor: null, acceptanceCriteria: null, discussWith: null, order: over.order ?? 0, completedAt: null,
       decidedAt: null, deferCount: 0, ...over,
     };

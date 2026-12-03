@@ -29,10 +29,10 @@ type fakeDeliverer struct {
 	lastView   DayView
 }
 
-func (f *fakeDeliverer) DeliverDay(ctx context.Context, userID, dayID int64, view DayView) error {
+func (f *fakeDeliverer) DeliverDay(ctx context.Context, userID, dayID int64, view DayView) (TelegramReport, error) {
 	f.dayCalls++
 	f.lastUserID, f.lastDayID, f.lastView = userID, dayID, view
-	return nil
+	return TelegramReport{}, nil
 }
 func (f *fakeDeliverer) DeliverWeek(ctx context.Context, userID, dayID int64, text string, png *string) (TelegramReport, error) {
 	f.weekCalls++
@@ -229,7 +229,7 @@ func TestUpdateDayDeliversWhenClosed(t *testing.T) {
 	fake.UpdateDayFn = func(ctx context.Context, userID int64, date time.Time, u store.DayUpdate) (*model.Day, error) {
 		return day, nil
 	}
-	svc := &Service{store: fake, categories: categories.NewService(fake), gtd: gtd.NewService(fake, noopObsidian{}, noopICloud{}), stats: stats.NewService(fake), now: time.Now}
+	svc := &Service{store: fake, categories: categories.NewService(fake), gtd: gtd.NewService(fake, noopObsidian{}, noopICloud{}), stats: stats.NewService(fake), now: func() time.Time { return day.Date }}
 	fd := &fakeDeliverer{}
 	svc.deliverer = fd
 	closed := true
@@ -249,7 +249,7 @@ func TestUpdateDayDoesNotDeliverOnRatingOnly(t *testing.T) {
 	fake.UpdateDayFn = func(ctx context.Context, userID int64, date time.Time, u store.DayUpdate) (*model.Day, error) {
 		return day, nil
 	}
-	svc := &Service{store: fake, categories: categories.NewService(fake), gtd: gtd.NewService(fake, noopObsidian{}, noopICloud{}), stats: stats.NewService(fake), now: time.Now}
+	svc := &Service{store: fake, categories: categories.NewService(fake), gtd: gtd.NewService(fake, noopObsidian{}, noopICloud{}), stats: stats.NewService(fake), now: func() time.Time { return day.Date }}
 	fd := &fakeDeliverer{}
 	svc.deliverer = fd
 	rating := 9
@@ -269,6 +269,7 @@ func TestUpdatePomodorosIncrementsAndClamps(t *testing.T) {
 	var captured int
 	fake.UpdateDayPomodorosFn = func(ctx context.Context, userID int64, date time.Time, count int) error { captured = count; return nil }
 	svc := newDaysSvc(fake, nil)
+	svc.now = func() time.Time { return dayRow("2026-07-18", nil).Date }
 	delta := 1
 	_, _ = svc.UpdatePomodoros(context.Background(), dUser, "2026-07-18", &delta, false)
 	if captured != 4 {
@@ -296,6 +297,7 @@ func TestSetPomodorosAbsoluteAndClampsNegative(t *testing.T) {
 	var captured int
 	fake.UpdateDayPomodorosFn = func(ctx context.Context, userID int64, date time.Time, count int) error { captured = count; return nil }
 	svc := newDaysSvc(fake, nil)
+	svc.now = func() time.Time { return dayRow("2026-08-04", nil).Date }
 	_, _ = svc.SetPomodoros(context.Background(), dUser, "2026-08-04", 3)
 	if captured != 3 {
 		t.Fatalf("captured=%d", captured)
@@ -312,6 +314,7 @@ func TestPostWeeklySummaryRejectsNotClosed(t *testing.T) {
 		return nil, pgx.ErrNoRows
 	}
 	svc := newDaysSvc(fake, nil)
+	svc.now = func() time.Time { return dayRow("2026-08-02", nil).Date }
 	_, err := svc.PostWeeklySummary(context.Background(), dUser, "2026-08-02", strPtr("AAAA"))
 	if err == nil || err.(*apperr.Error).Kind != apperr.KindBadRequest {
 		t.Fatalf("expected bad request, got %v", err)
@@ -332,6 +335,7 @@ func TestPostWeeklySummaryReportsPosted(t *testing.T) {
 		return nil, nil
 	}
 	svc := newDaysSvc(fake, nil)
+	svc.now = func() time.Time { return dayRow("2026-08-02", nil).Date }
 	fd := &fakeDeliverer{weekReport: TelegramReport{Sent: 1}}
 	svc.deliverer = fd
 	res, err := svc.PostWeeklySummary(context.Background(), dUser, "2026-08-02", strPtr("AAAA"))
@@ -360,6 +364,7 @@ func TestPostWeeklySummaryReportsAlreadyPosted(t *testing.T) {
 		return nil, nil
 	}
 	svc := newDaysSvc(fake, nil)
+	svc.now = func() time.Time { return dayRow("2026-08-02", nil).Date }
 	fd := &fakeDeliverer{weekReport: TelegramReport{Sent: 0, Skipped: 2}}
 	svc.deliverer = fd
 	res, err := svc.PostWeeklySummary(context.Background(), dUser, "2026-08-02", nil)

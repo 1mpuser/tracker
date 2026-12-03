@@ -1,7 +1,9 @@
 import type {
+  BackfillWeek,
   Category,
   CategoryStat,
   DayView,
+  DayDeliveryReport,
   GtdItem,
   GtdStatus,
   HistoryEntry,
@@ -64,6 +66,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getDay(date: string): Promise<DayView> {
   return request(`/days/${date}`);
+}
+
+export function getBackfillWeek(): Promise<BackfillWeek> {
+  return request('/days/backfill');
+}
+
+export function closeBackfillDay(date: string, data: { pomodoros?: number; categories: string[] }): Promise<void> {
+  return request(`/days/${date}/backfill`, { method: 'POST', body: JSON.stringify(data) });
+}
+
+export function postBackfillReport(date: string): Promise<DayDeliveryReport> {
+  return request(`/days/${date}/backfill-report`, { method: 'POST' });
 }
 
 export function setCategoryDone(date: string, key: string, done: boolean): Promise<DayView> {

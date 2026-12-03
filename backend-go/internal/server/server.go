@@ -24,22 +24,22 @@ import (
 
 // Server собирает HTTP-роутер поверх chi.
 type Server struct {
-	cfg          config.Config
-	auth         *auth.Service
-	admin        *admin.Service
-	categories   *categories.Service
-	days         *days.Service
-	routines     *routines.Service
-	taskTemplate *tasktemplates.Service
-	gtd          *gtd.Service
-	stats        *stats.Service
-	settings     *settings.Service
-	sessionSync  SessionSyncer
-	weekDeliver  WeekDeliverer
-	telegram     *telegram.ConfigService
-	integrations *integrations.Service
-	icloud       *icloud.Service
-	loginLimiter *loginLimiter
+	cfg              config.Config
+	auth             *auth.Service
+	admin            *admin.Service
+	categories       *categories.Service
+	days             *days.Service
+	routines         *routines.Service
+	taskTemplate     *tasktemplates.Service
+	gtd              *gtd.Service
+	stats            *stats.Service
+	settings         *settings.Service
+	sessionSync      SessionSyncer
+	telegramDelivery TelegramDeliveryConfig
+	telegram         *telegram.ConfigService
+	integrations     *integrations.Service
+	icloud           *icloud.Service
+	loginLimiter     *loginLimiter
 }
 
 func NewServer(
@@ -54,28 +54,28 @@ func NewServer(
 	statsSvc *stats.Service,
 	settingsSvc *settings.Service,
 	sessionSync SessionSyncer,
-	weekDeliver WeekDeliverer,
+	telegramDelivery TelegramDeliveryConfig,
 	telegramConfig *telegram.ConfigService,
 	integrationsSvc *integrations.Service,
 	icloudSvc *icloud.Service,
 ) *Server {
 	return &Server{
-		cfg:          cfg,
-		auth:         authSvc,
-		admin:        adminSvc,
-		categories:   cats,
-		days:         daysSvc,
-		routines:     routinesSvc,
-		taskTemplate: ttSvc,
-		gtd:          gtdSvc,
-		stats:        statsSvc,
-		settings:     settingsSvc,
-		sessionSync:  sessionSync,
-		weekDeliver:  weekDeliver,
-		telegram:     telegramConfig,
-		integrations: integrationsSvc,
-		icloud:       icloudSvc,
-		loginLimiter: newLoginLimiter(loginLimitMax, loginLimitWindow),
+		cfg:              cfg,
+		auth:             authSvc,
+		admin:            adminSvc,
+		categories:       cats,
+		days:             daysSvc,
+		routines:         routinesSvc,
+		taskTemplate:     ttSvc,
+		gtd:              gtdSvc,
+		stats:            statsSvc,
+		settings:         settingsSvc,
+		sessionSync:      sessionSync,
+		telegramDelivery: telegramDelivery,
+		telegram:         telegramConfig,
+		integrations:     integrationsSvc,
+		icloud:           icloudSvc,
+		loginLimiter:     newLoginLimiter(loginLimitMax, loginLimitWindow),
 	}
 }
 
@@ -110,6 +110,9 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/categories", s.handleCategoriesCreate)
 		r.Patch("/categories/{key}", s.handleCategoriesUpdate)
 
+		r.Get("/days/backfill", s.handleDaysBackfillList)
+		r.Post("/days/{date}/backfill", s.handleDaysBackfillClose)
+		r.Post("/days/{date}/backfill-report", s.handleDaysBackfillReport)
 		r.Get("/days/{date}", s.handleDaysGet)
 		r.Patch("/days/{date}/categories/{key}", s.handleDaysSetCategoryStatus)
 		r.Patch("/days/{date}/distraction", s.handleDaysUpdateDistraction)

@@ -14,8 +14,8 @@ type SessionSyncer interface {
 	SyncDate(ctx context.Context, user model.AuthUser, date string) (*int, error)
 }
 
-// WeekDeliverer — проверка настроенности Telegram-рассылки недельной сводки.
-type WeekDeliverer interface {
+// TelegramDeliveryConfig — проверяет настройки рассылки Telegram по типу сводки.
+type TelegramDeliveryConfig interface {
 	IsConfigured(ctx context.Context, userID int64, kind string) bool
 }
 

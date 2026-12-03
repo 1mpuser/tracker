@@ -15,6 +15,27 @@ export interface DayView {
   today: GtdItem[];
 }
 
+export interface BackfillDay {
+  date: string;
+  pomodoros: number;
+  eveningClosed: boolean;
+  reportSent: boolean;
+  categories: Pick<CategoryView, 'key' | 'label' | 'done'>[];
+}
+
+export interface BackfillWeek {
+  start: string;
+  end: string;
+  days: BackfillDay[];
+  telegramConfigured: boolean;
+}
+
+export interface DayDeliveryReport {
+  sent: number;
+  failed: number;
+  skipped: number;
+}
+
 export interface HistoryEntry {
   date: string;
   completed: number;

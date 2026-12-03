@@ -36,30 +36,19 @@ func (s *DeliveryService) IsConfigured(ctx context.Context, userID int64, kind s
 	return len(recips) > 0
 }
 
-type deliveryReport struct {
-	Sent    int
-	Failed  int
-	Skipped int
-}
-
 // DeliverDay — рассылает дневную сводку по всем чатам.
-func (s *DeliveryService) DeliverDay(ctx context.Context, userID, dayID int64, view days.DayView) error {
+func (s *DeliveryService) DeliverDay(ctx context.Context, userID, dayID int64, view days.DayView) (days.TelegramReport, error) {
 	summary := FromDayView(view)
-	_, err := s.deliver(ctx, userID, dayID, "day", func(token, chatID string) SendResult {
+	return s.deliver(ctx, userID, dayID, "day", func(token, chatID string) SendResult {
 		return s.client.SendDaySummary(ctx, token, chatID, summary)
 	})
-	return err
 }
 
 // DeliverWeek — рассылает недельную сводку (текст + опциональный график).
 func (s *DeliveryService) DeliverWeek(ctx context.Context, userID, dayID int64, text string, chartPNG *string) (days.TelegramReport, error) {
-	report, err := s.deliver(ctx, userID, dayID, "week", func(token, chatID string) SendResult {
+	return s.deliver(ctx, userID, dayID, "week", func(token, chatID string) SendResult {
 		return s.client.SendWeeklySummary(ctx, token, chatID, text, chartPNG)
 	})
-	if err != nil {
-		return days.TelegramReport{}, err
-	}
-	return days.TelegramReport{Sent: report.Sent, Failed: report.Failed, Skipped: report.Skipped}, nil
 }
 
 func (s *DeliveryService) deliver(
@@ -67,8 +56,8 @@ func (s *DeliveryService) deliver(
 	userID, dayID int64,
 	kind string,
 	send func(token, chatID string) SendResult,
-) (deliveryReport, error) {
-	report := deliveryReport{}
+) (days.TelegramReport, error) {
+	report := days.TelegramReport{}
 	token, err := s.config.ResolveToken(ctx, userID)
 	if err != nil {
 		return report, err

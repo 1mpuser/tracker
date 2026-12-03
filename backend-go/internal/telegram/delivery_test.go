@@ -74,7 +74,7 @@ func TestDeliverDaySendsToAllChats(t *testing.T) {
 		return nil
 	}
 	svc, calls := deliverySvc(fake, okResult)
-	err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14", Pomodoros: 4})
+	_, err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14", Pomodoros: 4})
 	if err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestDeliverDayLegacySkip(t *testing.T) {
 	day := &model.Day{ID: 7, TelegramMessageID: &legacy}
 	fake := deliveryStore("123456789:AAHjt-CB69zQ4Wdig_zKrdRsJxNbQ03zWx0Y", day)
 	svc, calls := deliverySvc(fake, okResult)
-	if err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14"}); err != nil {
+	if _, err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14"}); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if *calls != 0 {
@@ -111,7 +111,7 @@ func TestDeliverDayReleaseOnFailure(t *testing.T) {
 	}
 	// сервер сначала молчит, потом отдаёт ошибку — просто всегда fail
 	svc, calls := deliverySvc(fake, failResult)
-	if err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14"}); err != nil {
+	if _, err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14"}); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if *calls != 2 || deleted != 2 {
@@ -142,7 +142,7 @@ func TestDeliverDayIdempotencySkipsClaimed(t *testing.T) {
 func TestDeliverNoTokenNoSend(t *testing.T) {
 	fake := deliveryStore("", nil)
 	svc, calls := deliverySvc(fake, okResult)
-	if err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14"}); err != nil {
+	if _, err := svc.DeliverDay(context.Background(), 1, 7, days.DayView{Date: "2026-08-14"}); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if *calls != 0 {

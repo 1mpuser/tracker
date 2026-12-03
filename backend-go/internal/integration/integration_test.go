@@ -35,7 +35,9 @@ func (noopICloud) RemoveReminder(context.Context, model.AuthUser, int64) error {
 
 type noopDeliverer struct{}
 
-func (noopDeliverer) DeliverDay(context.Context, int64, int64, days.DayView) error { return nil }
+func (noopDeliverer) DeliverDay(context.Context, int64, int64, days.DayView) (days.TelegramReport, error) {
+	return days.TelegramReport{}, nil
+}
 func (noopDeliverer) DeliverWeek(context.Context, int64, int64, string, *string) (days.TelegramReport, error) {
 	return days.TelegramReport{}, nil
 }
@@ -123,25 +125,26 @@ func TestDaysIntegration(t *testing.T) {
 
 	au := model.AuthUser{ID: u.ID, Email: u.Email, Timezone: "UTC"}
 
+	today := time.Now().UTC().Format("2006-01-02")
 	// создаём сферу, отмечаем её в конкретный день
 	if _, err := catSvc.Create(ctx, u.ID, categories.CreateDTO{Key: "reading", Label: "Чтение"}); err != nil {
 		t.Fatalf("create category: %v", err)
 	}
-	view, err := daysSvc.GetDay(ctx, au, "2026-07-15")
+	view, err := daysSvc.GetDay(ctx, au, today)
 	if err != nil {
 		t.Fatalf("getDay: %v", err)
 	}
-	if view.Date != "2026-07-15" {
+	if view.Date != today {
 		t.Fatalf("date=%s", view.Date)
 	}
-	if _, err := daysSvc.SetCategoryStatus(ctx, au, "2026-07-15", "reading", true); err != nil {
+	if _, err := daysSvc.SetCategoryStatus(ctx, au, today, "reading", true); err != nil {
 		t.Fatalf("setCategoryStatus: %v", err)
 	}
-	if _, err := daysSvc.UpdatePomodoros(ctx, au, "2026-07-15", nil, false); err != nil {
+	if _, err := daysSvc.UpdatePomodoros(ctx, au, today, nil, false); err != nil {
 		t.Fatalf("updatePomodoros: %v", err)
 	}
 	// снова получить день — галочка и помидор выставлены
-	view, err = daysSvc.GetDay(ctx, au, "2026-07-15")
+	view, err = daysSvc.GetDay(ctx, au, today)
 	if err != nil {
 		t.Fatalf("getDay2: %v", err)
 	}
@@ -151,7 +154,7 @@ func TestDaysIntegration(t *testing.T) {
 		}
 	}
 	// история за день должна посчитать сферу
-	end := "2026-07-15"
+	end := today
 	history, err := daysSvc.GetHistory(ctx, au, 1, &end)
 	if err != nil {
 		t.Fatalf("getHistory: %v", err)
@@ -175,10 +178,13 @@ func TestStatsIntegration(t *testing.T) {
 		t.Fatalf("create category: %v", err)
 	}
 	// отмечаем чтение в паре дней на этой неделе (воскресная неделя, содержащая 2026-08-02)
-	daysSvc := days.NewService(st, catSvc, gtd.NewService(st, noopObsidian{}, noopICloud{}), statsSvc, noopDeliverer{})
-	for _, d := range []string{"2026-07-27", "2026-07-28"} {
-		if _, err := daysSvc.SetCategoryStatus(ctx, au, d, "reading", true); err != nil {
-			t.Fatalf("status %s: %v", d, err)
+	for _, date := range []string{"2026-07-27", "2026-07-28"} {
+		d, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CloseBackfillDay(ctx, au.ID, d, nil, []string{"reading"}); err != nil {
+			t.Fatalf("status %s: %v", date, err)
 		}
 	}
 	// недельная сводка

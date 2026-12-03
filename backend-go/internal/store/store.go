@@ -12,6 +12,12 @@ import (
 
 var ErrUniqueViolation = errors.New("unique violation")
 
+var (
+	ErrBackfillClosed              = errors.New("backfill day already closed")
+	ErrBackfillPomodorosRecorded   = errors.New("backfill day already has pomodoros")
+	ErrBackfillCategoryUnavailable = errors.New("backfill category unavailable")
+)
+
 // CategoryUpdate — частичное обновление сферы. nil-указатель = поле не трогаем.
 type CategoryUpdate struct {
 	Label    *string
@@ -130,6 +136,7 @@ type Store interface {
 	UpdateDay(ctx context.Context, userID int64, date time.Time, u DayUpdate) (*model.Day, error)
 	UpdateDayDistraction(ctx context.Context, userID int64, date time.Time, minutes int) error
 	UpdateDayPomodoros(ctx context.Context, userID int64, date time.Time, count int) error
+	CloseBackfillDay(ctx context.Context, userID int64, date time.Time, pomodoros *int, categoryKeys []string) error
 	ListCategoryStatuses(ctx context.Context, dayID int64) ([]model.DayCategoryStatus, error)
 	UpsertDayCategoryStatus(ctx context.Context, dayID, categoryID int64, done bool) error
 	ListDayCategoryStatusesInRange(ctx context.Context, userID int64, start, end time.Time) ([]model.DayCategoryStatus, error)

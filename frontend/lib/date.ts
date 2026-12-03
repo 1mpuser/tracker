@@ -16,8 +16,14 @@ export function addDaysUTC(date: Date, days: number): Date {
 // the user's own calendar, same reasoning as the local time windows in
 // notifications.ts. Every other function in this file stays UTC since they
 // only transform an already-known date string, not "now".
-export function todayLocal(): string {
+export function todayLocal(timezone?: string): string {
   const now = new Date();
+  if (timezone) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(now);
+    return ['year', 'month', 'day'].map((part) => parts.find(({ type }) => type === part)?.value).join('-');
+  }
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');

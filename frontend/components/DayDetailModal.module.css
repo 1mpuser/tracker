@@ -36,28 +36,6 @@
   text-transform: capitalize;
 }
 
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.editBtn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: 6px;
-  width: 28px;
-  height: 28px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.editBtn:hover {
-  border-color: var(--accent2);
-  color: var(--accent2);
-}
-
 .closeBtn {
   background: none;
   border: none;
@@ -139,110 +117,6 @@
   font-style: italic;
 }
 
-.confirm {
-  padding: 10px 0 4px;
-}
-
-.confirmText {
-  font-size: 13.5px;
-  color: var(--text);
-  line-height: 1.5;
-  margin: 0 0 16px;
-}
-
-.confirmActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.confirmCancel {
-  background: var(--panel-alt);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: 6px;
-  padding: 7px 14px;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.confirmCancel:hover {
-  border-color: var(--text-dim);
-  color: var(--text);
-}
-
-.confirmEdit {
-  background: var(--danger-soft);
-  border: 1px solid var(--danger);
-  color: var(--danger);
-  border-radius: 6px;
-  padding: 7px 14px;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.confirmEdit:hover {
-  background: rgba(217, 100, 90, 0.28);
-}
-
-.distractionEditor {
-  background: var(--panel-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-}
-
-.distractionEditorHeading {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  margin-bottom: 10px;
-  font-weight: 600;
-}
-
-.distractionEditorTop {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 10px;
-}
-
-.distractionEditorMinutes {
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.distractionEditorReset {
-  font-size: 11.5px;
-  color: var(--text-dim);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.distractionEditorButtons {
-  display: flex;
-  gap: 8px;
-}
-
-.distractionEditorButtons button {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  font-family: var(--font-mono);
-  cursor: pointer;
-}
-
-.distractionEditorButtons button:hover {
-  border-color: var(--accent2);
-  color: var(--accent2);
-}
-
 /* ---- телефон: модалка на весь экран ---- */
 @media (max-width: 640px) {
   .overlay {
@@ -270,28 +144,10 @@
     padding: calc(16px + env(safe-area-inset-top)) 16px 12px;
     border-bottom: 1px solid var(--border);
   }
-  .editBtn {
-    width: 44px;
-    height: 44px;
-  }
   .closeBtn {
     font-size: 30px;
     width: 44px;
     height: 44px;
-  }
-  .distractionEditorButtons button {
-    flex: 1;
-    min-height: 44px;
-    font-size: 14px;
-  }
-  .confirmCancel,
-  .confirmEdit {
-    flex: 1;
-    min-height: 44px;
-    font-size: 14px;
-  }
-  .confirmActions {
-    gap: 10px;
   }
   .viewRow {
     padding: 6px 0;
