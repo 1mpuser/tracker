@@ -1,4 +1,5 @@
 import type {
+  BrowserReminder,
   BackfillWeek,
   Category,
   CategoryStat,
@@ -65,7 +66,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function getDay(date: string): Promise<DayView> {
-  return request(`/days/${date}`);
+  return request(`/days/${date}`, { cache: 'no-store' });
+}
+
+export function claimBrowserReminders(): Promise<BrowserReminder[]> {
+  return request('/browser-reminders/claim', { method: 'POST' });
 }
 
 export function getBackfillWeek(): Promise<BackfillWeek> {
@@ -130,7 +135,7 @@ export function updateDay(
 }
 
 export function getHistory(limit: number, end?: string): Promise<HistoryEntry[]> {
-  return request(`/history?limit=${limit}${end ? `&end=${end}` : ''}`);
+  return request(`/history?limit=${limit}${end ? `&end=${end}` : ''}`, { cache: 'no-store' });
 }
 
 export function getCategories(): Promise<Category[]> {
@@ -165,7 +170,7 @@ export function deleteTaskTemplate(id: number): Promise<{ id: number }> {
 }
 
 export function getSettings(): Promise<Settings> {
-  return request('/settings');
+  return request('/settings', { cache: 'no-store' });
 }
 
 export function updateSettings(data: {

@@ -141,6 +141,7 @@ type Store interface {
 	UpsertDayCategoryStatus(ctx context.Context, dayID, categoryID int64, done bool) error
 	ListDayCategoryStatusesInRange(ctx context.Context, userID int64, start, end time.Time) ([]model.DayCategoryStatus, error)
 	ListDaysInRange(ctx context.Context, userID int64, start, end time.Time) ([]model.Day, error)
+	ClaimBrowserReminders(ctx context.Context, userID int64, date time.Time, kinds []string, pomodoroMin int) ([]BrowserReminder, error)
 
 	// ---- settings ----
 	FindSettings(ctx context.Context, userID int64) (*model.Settings, error)

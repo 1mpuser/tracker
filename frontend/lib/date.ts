@@ -12,10 +12,8 @@ export function addDaysUTC(date: Date, days: number): Date {
   return result;
 }
 
-// Deliberately LOCAL wall-clock date, not UTC — "what day is it" should track
-// the user's own calendar, same reasoning as the local time windows in
-// notifications.ts. Every other function in this file stays UTC since they
-// only transform an already-known date string, not "now".
+// Match the calendar date in the account's timezone. Before the account has
+// loaded, use the browser's own calendar date.
 export function todayLocal(timezone?: string): string {
   const now = new Date();
   if (timezone) {

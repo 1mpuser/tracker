@@ -121,6 +121,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/days/{date}/weekly-summary", s.handleDaysWeeklySummary)
 		r.Patch("/days/{date}", s.handleDaysUpdate)
 		r.Get("/history", s.handleHistory)
+		r.Post("/browser-reminders/claim", s.handleClaimBrowserReminders)
 
 		r.Get("/routines/history", s.handleRoutinesHistory)
 		r.Get("/routines", s.handleRoutinesWeek)

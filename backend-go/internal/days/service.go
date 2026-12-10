@@ -105,18 +105,11 @@ func (s *Service) GetOrCreateDayID(ctx context.Context, userID int64, dateStr st
 		}
 		return 0, err
 	}
-	day, err := s.store.FindDay(ctx, userID, date)
-	if err == nil {
-		return day.ID, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, err
-	}
-	created, err := s.store.CreateDay(ctx, userID, date)
+	day, err := s.getOrCreateDay(ctx, userID, date)
 	if err != nil {
 		return 0, err
 	}
-	return created.ID, nil
+	return day.ID, nil
 }
 
 func (s *Service) getOrCreateDay(ctx context.Context, userID int64, date time.Time) (*model.Day, error) {
@@ -127,7 +120,11 @@ func (s *Service) getOrCreateDay(ctx context.Context, userID int64, date time.Ti
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	return s.store.CreateDay(ctx, userID, date)
+	day, err = s.store.CreateDay(ctx, userID, date)
+	if store.IsUniqueViolation(err) {
+		return s.store.FindDay(ctx, userID, date)
+	}
+	return day, err
 }
 
 // GetDay возвращает день со сферами и сегодняшним срезом GTD.

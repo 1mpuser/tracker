@@ -25,6 +25,19 @@ func (s *Server) handleDaysGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (s *Server) handleClaimBrowserReminders(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	reminders, err := s.days.ClaimBrowserReminders(r.Context(), u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reminders)
+}
+
 // PATCH /days/:date/categories/:key
 func (s *Server) handleDaysSetCategoryStatus(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.currentUser(w, r)

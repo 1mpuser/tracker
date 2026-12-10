@@ -423,12 +423,12 @@ func (s *PGStore) ListGtdItems(ctx context.Context, userID int64, status *string
 	return scanGtdRows(rows)
 }
 
+const gtdForDate = `"userId" = $1 AND "status" <> 'archived'
+	AND ("plannedDate" = $2 OR ("status" = 'calendar' AND "scheduledDate" = $2))`
+
 func (s *PGStore) ListGtdItemsForDate(ctx context.Context, userID int64, date time.Time) ([]model.GtdItem, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT `+gtdCols+` FROM "GtdItem"
-		 WHERE "userId" = $1 AND "status" <> 'archived'
-		   AND ("plannedDate" = $2 OR ("status" = 'calendar' AND "scheduledDate" = $2))
-		 ORDER BY "order" ASC`,
+		`SELECT `+gtdCols+` FROM "GtdItem" WHERE `+gtdForDate+` ORDER BY "order" ASC`,
 		userID, date)
 	if err != nil {
 		return nil, err

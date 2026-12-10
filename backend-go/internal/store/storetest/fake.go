@@ -53,6 +53,7 @@ type Fake struct {
 	UpsertDayCategoryStatusFn        func(ctx context.Context, dayID, categoryID int64, done bool) error
 	ListDayCategoryStatusesInRangeFn func(ctx context.Context, userID int64, start, end time.Time) ([]model.DayCategoryStatus, error)
 	ListDaysInRangeFn                func(ctx context.Context, userID int64, start, end time.Time) ([]model.Day, error)
+	ClaimBrowserRemindersFn          func(ctx context.Context, userID int64, date time.Time, kinds []string, pomodoroMin int) ([]store.BrowserReminder, error)
 
 	// settings
 	FindSettingsFn   func(ctx context.Context, userID int64) (*model.Settings, error)
@@ -278,6 +279,13 @@ func (f *Fake) CreateDay(ctx context.Context, userID int64, date time.Time) (*mo
 		return f.CreateDayFn(ctx, userID, date)
 	}
 	return nil, nil
+}
+
+func (f *Fake) ClaimBrowserReminders(ctx context.Context, userID int64, date time.Time, kinds []string, pomodoroMin int) ([]store.BrowserReminder, error) {
+	if f.ClaimBrowserRemindersFn != nil {
+		return f.ClaimBrowserRemindersFn(ctx, userID, date, kinds, pomodoroMin)
+	}
+	return []store.BrowserReminder{}, nil
 }
 
 func (f *Fake) CloseBackfillDay(ctx context.Context, userID int64, date time.Time, pomodoros *int, keys []string) error {

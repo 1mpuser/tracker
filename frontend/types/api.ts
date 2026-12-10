@@ -15,6 +15,11 @@ export interface DayView {
   today: GtdItem[];
 }
 
+export interface BrowserReminder {
+  kind: 'plan' | 'close-day' | 'pomodoros' | 'weekly-review';
+  pomodoros: number;
+}
+
 export interface BackfillDay {
   date: string;
   pomodoros: number;

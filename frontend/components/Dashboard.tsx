@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayView, GtdItem, HistoryEntry, Settings } from '@/types/api';
 import {
+  claimBrowserReminders,
   getDay,
   getHistory,
   getMe,
@@ -17,7 +18,7 @@ import {
   updateSettings,
 } from '@/lib/api';
 import { formatDisplayDate, todayLocal } from '@/lib/date';
-import { isEveningWindow, isMorningWindow, isWeeklyReviewWindow } from '@/lib/notifications';
+import { browserReminderTitle } from '@/lib/notifications';
 import { computeStreak } from '@/lib/streak';
 import { computePomodoroStreak, POMODORO_MIN, POMODORO_OPT } from '@/lib/pomodoro';
 import { useWeeklySummary } from '@/lib/useWeeklySummary';
@@ -35,6 +36,8 @@ import WeekBackfillScreen from './WeekBackfillScreen';
 import styles from './Dashboard.module.css';
 
 const HISTORY_LIMIT = 84;
+const REFRESH_INTERVAL = 20_000;
+const REMINDER_INTERVAL = 60_000;
 
 const TABS = [
   { key: 'home', label: 'Главный' },
@@ -61,6 +64,7 @@ export default function Dashboard() {
   const [closingDay, setClosingDay] = useState(false);
   const [syncingSession, setSyncingSession] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const coreRevision = useRef(0);
   const { sendIfSunday, chartNode } = useWeeklySummary();
 
   const refreshAccount = useCallback(async () => {
@@ -78,21 +82,57 @@ export default function Dashboard() {
     });
   }, [refreshAccount]);
 
-  const loadCore = useCallback(async () => {
-    const [d, h, s] = await Promise.all([getDay(date), getHistory(HISTORY_LIMIT, date), getSettings()]);
-    setDay(d);
-    setHistory(h);
-    setSettings(s);
-  }, [date]);
-
   useEffect(() => {
     if (!timezone) return;
     setLoading(true);
     setError(null);
-    loadCore()
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
-  }, [loadCore, timezone]);
+    let active = true;
+    let refreshing = false;
+    let loaded = false;
+
+    async function refresh() {
+      const current = todayLocal(timezone ?? undefined);
+      if (current !== date) {
+        setDate(current);
+        return;
+      }
+      if (refreshing) return;
+      refreshing = true;
+      const revision = coreRevision.current;
+      try {
+        const [day, history, settings] = await Promise.all([getDay(date), getHistory(HISTORY_LIMIT, date), getSettings()]);
+        if (!active || revision !== coreRevision.current) return;
+        setDay(day);
+        setHistory(history);
+        setSettings(settings);
+        setError(null);
+        setLoading(false);
+        loaded = true;
+      } catch (e) {
+        if (active && !loaded) {
+          setError(e instanceof Error ? e.message : String(e));
+          setLoading(false);
+        }
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    function onVisible() {
+      if (document.visibilityState === 'visible') void refresh();
+    }
+
+    void refresh();
+    const interval = setInterval(refresh, REFRESH_INTERVAL);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', refresh);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', refresh);
+    };
+  }, [date, timezone]);
 
   useEffect(() => {
     // Ошибка синка Session привязана к дате, на которой она произошла —
@@ -101,62 +141,62 @@ export default function Dashboard() {
   }, [date]);
 
   useEffect(() => {
-    function checkDateRollover() {
-      const current = todayLocal(timezone ?? undefined);
-      if (current !== date) setDate(current);
-    }
-    const interval = setInterval(checkDateRollover, 60 * 1000);
-    document.addEventListener('visibilitychange', checkDateRollover);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', checkDateRollover);
-    };
-  }, [date, timezone]);
-
-  useEffect(() => {
     if (!settings?.notificationsEnabled) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    let active = true;
+    let checking = false;
 
-    const check = () => {
-      const now = new Date();
-      if (isMorningWindow(now) && day && day.today.length === 0) {
-        new Notification('Ещё не занёс задачи на сегодня');
-      }
-      if (isEveningWindow(now) && day && !day.eveningClosed) {
-        new Notification('Отметь сферы за сегодня и закрой день');
-      }
-      if (isEveningWindow(now) && day && day.pomodoros < POMODORO_MIN) {
-        new Notification(`Помидорки за день: ${day.pomodoros}/${POMODORO_MIN} — добей минимум`);
-      }
-      if (isWeeklyReviewWindow(now)) {
-        const key = date;
-        if (localStorage.getItem('weeklyReviewNotified') !== key) {
-          new Notification(
-            'Воскресенье — время для Weekly Review: разбери Корзину, пройдись по Бэклогу недели и Проектам',
-          );
-          localStorage.setItem('weeklyReviewNotified', key);
+    async function check() {
+      if (checking || Notification.permission !== 'granted') return;
+      checking = true;
+      try {
+        const reminders = await claimBrowserReminders();
+        if (!active || Notification.permission !== 'granted') return;
+        for (const reminder of reminders) {
+          new Notification(browserReminderTitle(reminder), { tag: `tracker-${reminder.kind}` });
         }
+      } catch {
+        // Keep reminders silent when the server cannot confirm that they're due.
+      } finally {
+        checking = false;
       }
-    };
+    }
 
-    check();
-    const interval = setInterval(check, 10 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [settings?.notificationsEnabled, day, date]);
+    void check();
+    const interval = setInterval(check, REMINDER_INTERVAL);
+    window.addEventListener('online', check);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener('online', check);
+    };
+  }, [settings?.notificationsEnabled]);
+
+  function applyDay(updated: DayView) {
+    coreRevision.current++;
+    setDay((previous) => previous?.date === updated.date ? updated : previous);
+  }
+
+  function applySettings(updated: Settings) {
+    coreRevision.current++;
+    setSettings(updated);
+  }
 
   async function refreshDay() {
-    setDay(await getDay(date));
+    applyDay(await getDay(date));
   }
 
   async function refreshHistory() {
-    setHistory(await getHistory(HISTORY_LIMIT, date));
+    const updated = await getHistory(HISTORY_LIMIT, date);
+    coreRevision.current++;
+    setHistory(updated);
   }
 
   async function enableNotifications() {
     if (typeof Notification === 'undefined') return;
     const permission = await Notification.requestPermission();
     if (permission === 'granted') {
-      setSettings(await updateSettings({ notificationsEnabled: true }));
+      applySettings(await updateSettings({ notificationsEnabled: true }));
     }
   }
 
@@ -164,7 +204,7 @@ export default function Dashboard() {
     if (!day) return;
     const current = day.categories.find((c) => c.key === key);
     if (!current) return;
-    setDay(await setCategoryDone(date, key, !current.done));
+    applyDay(await setCategoryDone(date, key, !current.done));
     refreshHistory();
   }
 
@@ -173,7 +213,7 @@ export default function Dashboard() {
     setClosingDay(true);
     try {
       const wasClosing = !day.eveningClosed;
-      setDay(await updateDay(date, { eveningClosed: !day.eveningClosed }));
+      applyDay(await updateDay(date, { eveningClosed: !day.eveningClosed }));
       // Сводка идёт фоном: интерфейс уже показал закрытый день.
       if (wasClosing) void sendIfSunday(date);
     } finally {
@@ -182,12 +222,12 @@ export default function Dashboard() {
   }
 
   async function changeRating(rating: number) {
-    setDay(await updateDay(date, { rating }));
+    applyDay(await updateDay(date, { rating }));
     refreshHistory();
   }
 
   async function changeComment(comment: string) {
-    setDay(await updateDay(date, { comment }));
+    applyDay(await updateDay(date, { comment }));
   }
 
   async function addToday(title: string) {
@@ -215,22 +255,22 @@ export default function Dashboard() {
   }
 
   async function addDistractionMinutes(delta: number) {
-    setDay(await updateDistraction(date, { delta }));
+    applyDay(await updateDistraction(date, { delta }));
     refreshHistory();
   }
 
   async function resetDistraction() {
-    setDay(await updateDistraction(date, { reset: true }));
+    applyDay(await updateDistraction(date, { reset: true }));
     refreshHistory();
   }
 
   async function addPomodoro(delta: number) {
-    setDay(await updatePomodoros(date, { delta }));
+    applyDay(await updatePomodoros(date, { delta }));
     refreshHistory();
   }
 
   async function resetPomodoro() {
-    setDay(await updatePomodoros(date, { reset: true }));
+    applyDay(await updatePomodoros(date, { reset: true }));
     refreshHistory();
   }
 
@@ -238,7 +278,7 @@ export default function Dashboard() {
     setSyncingSession(true);
     setSessionError(null);
     try {
-      setDay(await syncSessionPomodoros(date));
+      applyDay(await syncSessionPomodoros(date));
       refreshHistory();
     } catch {
       setSessionError('Не удалось прочитать календарь Session');
@@ -248,10 +288,10 @@ export default function Dashboard() {
   }
 
   async function changeDistractionBudget(value: number) {
-    setSettings(await updateSettings({ distractionBudget: value }));
+    applySettings(await updateSettings({ distractionBudget: value }));
   }
 
-  if (loading) {
+  if (loading || (day && day.date !== date && !error)) {
     return <div className={styles.loading}>загрузка…</div>;
   }
 
@@ -352,7 +392,7 @@ export default function Dashboard() {
             void refreshAccount().catch(console.error);
           }}
           onCategoriesChanged={refreshDay}
-          onSettingsChanged={setSettings}
+          onSettingsChanged={applySettings}
         />
       )}
       {selectedDate && (
