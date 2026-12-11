@@ -1,0 +1,69 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "perftracker",
+  "title": "PerfTracker",
+  "description": "Задачи GTD и итоги дня",
+  "icon": "icon.png",
+  "author": "1mpuser",
+  "platforms": [
+    "macOS"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "add-task",
+      "title": "Добавить задачу",
+      "description": "Добавить задачу на сегодня или в Корзину",
+      "mode": "view"
+    },
+    {
+      "name": "tasks",
+      "title": "Мои задачи",
+      "description": "Сегодня и списки GTD",
+      "mode": "view"
+    },
+    {
+      "name": "sync-session",
+      "title": "Подтянуть из Session",
+      "description": "Обновить число помидорок за сегодня",
+      "mode": "view"
+    },
+    {
+      "name": "edit-day",
+      "title": "Отметить день",
+      "description": "Отметить сферы, оценить и закрыть день",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "apiUrl",
+      "title": "Адрес API PerfTracker",
+      "description": "Локальный API или HTTPS-адрес с путём /api",
+      "type": "textfield",
+      "required": false,
+      "default": "https://perfotracker.ru/api"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "today-widget",
+      "title": "PerfTracker Сегодня",
+      "description": "Задачи и помидорки за сегодня",
+      "interval": "5m"
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -o dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@raycast/api": "^2.16.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "typescript": "^7.0.2"
+  }
+}
