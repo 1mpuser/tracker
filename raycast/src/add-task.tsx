@@ -1,12 +1,19 @@
 import { Action, ActionPanel, Icon, List, showHUD } from "@raycast/api";
 import { useState } from "react";
-import { api, today } from "./api";
-import { useOperation, WithDate } from "./ui";
+import { BUCKET_TABS, findSimilar } from "../../frontend/lib/gtd";
+import { api, today, type GtdItem } from "./api";
+import { useLoad, useOperation, WithDate } from "./ui";
+
+function loadActiveTasks() {
+  return api<GtdItem[]>("/gtd/items");
+}
 
 function Capture() {
   const [text, setText] = useState("");
   const { busy, run } = useOperation();
+  const { value: activeTasks, loading } = useLoad(loadActiveTasks);
   const title = text.trim();
+  const similar = activeTasks ? findSimilar(title, activeTasks) : [];
 
   function save(destination: "inbox" | "today") {
     return run(async () => {
@@ -24,7 +31,7 @@ function Capture() {
   return (
     <List
       filtering={false}
-      isLoading={busy}
+      isLoading={busy || loading}
       searchText={text}
       onSearchTextChange={setText}
       searchBarPlaceholder="Название задачи"
@@ -44,6 +51,18 @@ function Capture() {
         />
       ) : (
         <List.EmptyView title="Введи название задачи" />
+      )}
+      {similar.length > 0 && (
+        <List.Section title="Похоже, уже есть">
+          {similar.map(task => (
+            <List.Item
+              key={task.id}
+              id={`similar-${task.id}`}
+              title={task.title}
+              subtitle={BUCKET_TABS.find(tab => tab.status === task.status)?.label}
+            />
+          ))}
+        </List.Section>
       )}
     </List>
   );
